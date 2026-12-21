@@ -10,18 +10,13 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-14
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pick Xcode
-        run: |
-          ls /Applications | grep Xcode || true
-          for v in Xcode_26.6.app Xcode_26.5.app Xcode_26.4.app Xcode_26.3.app Xcode_26.2.app Xcode_26.1.app Xcode_26.0.app; do
-            if [ -d "/Applications/$v" ]; then sudo xcode-select -s "/Applications/$v"; break; fi
-          done
-          xcodebuild -version
+      - name: Show Xcode
+        run: xcodebuild -version
 
       - name: Install XcodeGen
         run: brew install xcodegen
