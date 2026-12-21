@@ -1,0 +1,64 @@
+name: build-ipa
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick Xcode
+        run: |
+          ls /Applications | grep Xcode || true
+          for v in Xcode_26.6.app Xcode_26.5.app Xcode_26.4.app Xcode_26.3.app Xcode_26.2.app Xcode_26.1.app Xcode_26.0.app; do
+            if [ -d "/Applications/$v" ]; then sudo xcode-select -s "/Applications/$v"; break; fi
+          done
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ADBHelper.xcodeproj \
+            -scheme ADBHelper \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log | tail -120
+
+      - name: Package IPA
+        run: |
+          APP="build/Build/Products/Release-iphoneos/ADBHelper.app"
+          ls -d "$APP" || { echo "构建产物不存在"; ls build/Build/Products || true; exit 1; }
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out && zip -qry ADBHelper-unsigned.ipa Payload
+          ls -l ADBHelper-unsigned.ipa
+          echo "SHA256=$(sha256sum ADBHelper-unsigned.ipa | cut -d' ' -f1)" >> $GITHUB_ENV
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ADBHelper-unsigned
+          path: out/ADBHelper-unsigned.ipa
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
