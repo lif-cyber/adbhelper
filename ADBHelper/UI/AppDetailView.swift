@@ -139,29 +139,37 @@ struct AppDetailView: View {
         }
     }
 
-    @MainActor
     private func load() async {
         do {
             let detail = try await model.loadDetail(entry.packageName)
-            info = detail
-            loading = false
+            DispatchQueue.main.async {
+                self.info = detail
+                self.loading = false
+            }
         } catch {
-            loading = false
-            message = error.localizedDescription
+            let text = error.localizedDescription
+            DispatchQueue.main.async {
+                self.loading = false
+                self.message = text
+            }
         }
     }
 
-    @MainActor
     private func run(_ action: @escaping () async throws -> String) {
         busy = true
         Task {
             do {
                 let result = try await action()
-                busy = false
-                message = result
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.message = result
+                }
             } catch {
-                busy = false
-                message = error.localizedDescription
+                let text = error.localizedDescription
+                DispatchQueue.main.async {
+                    self.busy = false
+                    self.message = text
+                }
             }
         }
     }
